@@ -63,6 +63,11 @@ internal sealed class TerminalWindow : IDisposable
     private long _noticeUntil;
     private bool _needsPresent = true;
 
+    // The title last handed to Windows. Setting it is not free: every call redraws the
+    // caption, refreshes the taskbar button and raises an accessibility event, all of it
+    // work for the desktop compositor, and the render loop presents at the monitor's rate.
+    private string _shownTitle = string.Empty;
+
     // Silk.NET raises KeyDown once per physical press and never for the OS repeat, so
     // printable characters repeat (they arrive as KeyChar, which does repeat) while
     // Backspace, Delete and the arrows do not. These drive our own repeat for that second
@@ -778,7 +783,13 @@ internal sealed class TerminalWindow : IDisposable
                 Current.Screen, _settings, _clock.Elapsed, status, Current.Selection, Overlay(), caret,
                 Current.Scroll.Offset);
             _renderer.Present(_window.FramebufferSize.X, _window.FramebufferSize.Y, _settings);
-            _window.Title = BuildTitle();
+            var title = BuildTitle();
+            if (!string.Equals(title, _shownTitle, StringComparison.Ordinal))
+            {
+                _window.Title = title;
+                _shownTitle = title;
+            }
+
             _needsPresent = false;
         }
 
