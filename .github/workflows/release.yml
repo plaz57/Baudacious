@@ -62,6 +62,40 @@ jobs:
           "version=$version"                    >> $env:GITHUB_OUTPUT
           "zip=baudacious-$tag-win-x64.zip"     >> $env:GITHUB_OUTPUT
 
+      # --generate-notes builds its list from merged pull requests. Most work here goes
+      # straight to main, so on its own it would have announced a release whose headline
+      # feature had no pull request to its name and read as a list of dependency bumps.
+      # The changelog says what changed; the generated list says what moved.
+      - name: Read what this release changed
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.name.outputs.tag }}'
+          $lines = Get-Content CHANGELOG.md
+
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i].Trim() -eq "## $tag") { $start = $i + 1; break }
+          }
+
+          if ($start -lt 0) {
+            throw "CHANGELOG.md has no '## $tag' section, so this release would have nothing to say for itself"
+          }
+
+          $end = $lines.Count
+          for ($i = $start; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -like '## *') { $end = $i; break }
+          }
+
+          $entry = if ($end -gt $start) { ($lines[$start..($end - 1)] -join "`n").Trim() } else { '' }
+          if ($entry -eq '') {
+            throw "the '## $tag' section of CHANGELOG.md is empty"
+          }
+
+          $entry | Out-File changelog-entry.md -Encoding utf8
+
+          "--- notes for $tag ---"
+          $entry
+
       - name: Test
         run: dotnet test Baudacious.sln -c Release
 
@@ -118,7 +152,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $changes = (Get-Content changelog-entry.md -Raw).Trim()
+
           $notes = @"
+          $changes
+
           ## Install
 
           Unzip anywhere and run ``baudacious.exe``. No runtime to install, nothing written
